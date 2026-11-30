@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Human Verification Challenge</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      padding: 28px 16px 40px;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #e8f1ff;
+      background:
+        radial-gradient(circle at 20% 20%, #1b2a6b 0%, transparent 40%),
+        radial-gradient(circle at 80% 80%, #5b1b6b 0%, transparent 40%),
+        #0a0e1f;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      letter-spacing: 1px;
+      text-align: center;
+      background: linear-gradient(90deg, #00e5ff, #a855f7, #ff4ecd);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .tagline { color: #8fa3c7; font-size: 0.95rem; margin-top: -10px; text-align: center; }
+
+    /* Scanner box */
+    .scanner {
+      position: relative;
+      width: 480px;
+      max-width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #05070f;
+      border: 2px solid #00e5ff55;
+      box-shadow: 0 0 30px #00e5ff44, 0 0 80px #a855f733;
+    }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    #overlay {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      transform: scaleX(-1); pointer-events: none;
+    }
+
+    .corner { position: absolute; width: 36px; height: 36px; border: 4px solid #00e5ff; filter: drop-shadow(0 0 6px #00e5ff); }
+    .tl { top: 12px; left: 12px; border-right: none; border-bottom: none; border-top-left-radius: 10px; }
+    .tr { top: 12px; right: 12px; border-left: none; border-bottom: none; border-top-right-radius: 10px; }
+    .bl { bottom: 12px; left: 12px; border-right: none; border-top: none; border-bottom-left-radius: 10px; }
+    .br { bottom: 12px; right: 12px; border-left: none; border-top: none; border-bottom-right-radius: 10px; }
+
+    .scanline {
+      position: absolute; left: 0; width: 100%; height: 3px;
+      background: linear-gradient(90deg, transparent, #00e5ff, transparent);
+      box-shadow: 0 0 15px #00e5ff;
+      animation: scan 2.5s linear infinite;
+      opacity: 0;
+    }
+    .scanner.active .scanline { opacity: 1; }
+    @keyframes scan { 0% { top: 0; } 50% { top: calc(100% - 3px); } 100% { top: 0; } }
+
+    .placeholder {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; color: #4d628a; font-size: 1rem;
+    }
+    .placeholder .icon { font-size: 3rem; }
+    .scanner.active .placeholder { display: none; }
+
+    /* Status badge */
+    .status {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 10px 22px; border-radius: 999px;
+      background: #ffffff10; border: 1px solid #ffffff22;
+      backdrop-filter: blur(6px);
+      font-size: 1.15rem; font-weight: 600; text-align: center;
+    }
+    .dot { width: 12px; height: 12px; flex: none; border-radius: 50%; background: #ff4d6d; box-shadow: 0 0 10px #ff4d6d; }
+    .status.on .dot { background: #22ff99; box-shadow: 0 0 12px #22ff99; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 50% { transform: scale(1.4); opacity: 0.6; } }
+
+    /* Digits box */
+    .digits {
+      display: none;
+      font-size: 2.8rem; font-weight: 800; letter-spacing: 14px;
+      padding: 10px 30px 10px 44px; border-radius: 16px;
+      background: #00e5ff15; border: 2px dashed #00e5ff;
+      color: #00e5ff; text-shadow: 0 0 12px #00e5ff;
+    }
+    .digits.show { display: block; }
+    .heard { display: none; color: #8fa3c7; font-size: 0.95rem; text-align: center; }
+    .heard.show { display: block; }
+
+    /* Result banner */
+    .result {
+      padding: 12px 30px; border-radius: 14px;
+      font-size: 1.4rem; font-weight: 700; text-align: center;
+      display: none;
+    }
+    .result.pass { display: block; background: #22ff9922; border: 2px solid #22ff99; color: #22ff99; }
+    .result.fail { display: block; background: #ff4d6d22; border: 2px solid #ff4d6d; color: #ff4d6d; }
+
+    /* Buttons */
+    button {
+      padding: 14px 36px; font-size: 1.1rem; font-weight: 700; color: #fff;
+      border: none; border-radius: 999px; cursor: pointer;
+      background: linear-gradient(90deg, #00b4ff, #a855f7, #ff4ecd);
+      background-size: 200% 100%;
+      box-shadow: 0 0 20px #a855f788;
+      transition: transform 0.2s, background-position 0.5s;
+    }
+    button:hover { transform: translateY(-3px) scale(1.04); background-position: 100% 0; }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+    button.small {
+      padding: 8px 18px; font-size: 0.9rem; box-shadow: none;
+      background: #ff4d6d22; border: 1px solid #ff4d6d;
+      color: #ff9db0;
+    }
+
+    /* Attempt log */
+    .logbox { width: 560px; max-width: 100%; margin-top: 8px; }
+    .loghead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .loghead h3 { font-size: 1.1rem; color: #8fa3c7; }
+    .tablewrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #ffffff18; white-space: nowrap; }
+    th { color: #8fa3c7; font-weight: 600; }
+    .p { color: #22ff99; font-weight: 700; }
+    .f { color: #ff4d6d; font-weight: 700; }
+    .empty { color: #5d7096; text-align: center; padding: 14px; }
+
+    .footer { color: #5d7096; font-size: 0.8rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>🛡️ Human Verification Challenge</h1>
+  <p class="tagline">Prove you're real, not a deepfake.</p>
+
+  <div class="scanner" id="scanner">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="placeholder">
+      <div class="icon">👤</div>
+      <div>Camera is off</div>
+    </div>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+    <div class="scanline"></div>
+  </div>
+
+  <div class="status" id="status">
+    <span class="dot"></span>
+    <span id="instruction">Click Start</span>
+  </div>
+
+  <div class="digits" id="digits"></div>
+  <div class="heard" id="heard"></div>
+
+  <div class="result" id="result"></div>
+
+  <button id="start">Start verification</button>
+
+  <div class="logbox">
+    <div class="loghead">
+      <h3>Attempt log</h3>
+      <button class="small" id="clearLog">🗑️ Reset records</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Challenge</th><th>Result</th><th>Confidence</th></tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="footer">100% on-device AI • No video is uploaded</p>
+
+  <script type="module">
+    import { FaceLandmarker, FilesetResolver } from
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("overlay");
+    const ctx = canvas.getContext("2d");
+    const startBtn = document.getElementById("start");
+    const scanner = document.getElementById("scanner");
+    const status = document.getElementById("status");
+    const instruction = document.getElementById("instruction");
+    const resultBox = document.getElementById("result");
+    const digitsBox = document.getElementById("digits");
+    const heardBox = document.getElementById("heard");
+    const logBody = document.getElementById("logBody");
+    const clearLogBtn = document.getElementById("clearLog");
+
+    let landmarker = null;
+    let running = false;
+
+    // ---------- Challenge state ----------
+    let challengeActive = false;
+    let currentChallenge = "blink";   // "blink" | "left" | "right" | "digits"
+    let deadline = 0;
+    let faceFrames = 0;
+    let totalFrames = 0;
+
+    // blink
+    let eyesClosed = false;
+    let blinks = 0;
+    let closedFrames = 0;
+    let lastBlinkTime = 0;
+    let baseline = 0;
+    let calibSamples = [];
+    let calibrating = false;
+    let calibEnd = 0;
+
+    // turn
+    let turnFrames = 0;
+
+    // digits
+    let expectedDigits = "";
+    let heardDigits = "";
+    let maxJaw = 0;
+    let recognition = null;
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    // ---------- Model ----------
+    async function loadModel() {
+      instruction.innerText = "Loading AI model...";
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      landmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+        },
+        runningMode: "VIDEO",
+        numFaces: 1,
+        outputFaceBlendshapes: true
+      });
+    }
+
+    function getScore(res, name) {
+      const c = res.faceBlendshapes[0].categories.find(c => c.categoryName === name);
+      return c ? c.score : 0;
+    }
+
+    // ---------- Attempt log ----------
+    function loadLogs() {
+      try { return JSON.parse(localStorage.getItem("verifyLogs") || "[]"); }
+      catch (e) { return []; }
+    }
+    function saveLog(entry) {
+      try {
+        const logs = loadLogs();
+        logs.unshift(entry);               // latest sabse upar
+        localStorage.setItem("verifyLogs", JSON.stringify(logs.slice(0, 50)));
+      } catch (e) { console.error(e); }
+      renderLogs();
+    }
+    function renderLogs() {
+      const logs = loadLogs();
+      if (logs.length === 0) {
+        logBody.innerHTML = '<tr><td class="empty" colspan="4">No attempts yet</td></tr>';
+        return;
+      }
+      logBody.innerHTML = logs.map(l => `
+        <tr>
+          <td>${l.time}</td>
+          <td>${l.challenge}</td>
+          <td class="${l.result === "PASS" ? "p" : "f"}">${l.result}</td>
+          <td>${l.confidence}%</td>
+        </tr>`).join("");
+    }
+    clearLogBtn.addEventListener("click", () => {
+      if (!confirm("Saare records delete karne hain?")) return;
+      try { localStorage.removeItem("verifyLogs"); } catch (e) {}
+      renderLogs();
+      resultBox.className = "result";
+      resultBox.innerText = "";
+    });
+
+    // ---------- Challenge control ----------
+    const challengeNames = {
+      blink: "Blink twice",
+      left: "Turn head left",
+      right: "Turn head right",
+      digits: "Read digits"
+    };
+
+    function startChallenge() {
+      const options = ["blink", "left", "right"];
+      if (SpeechRec) options.push("digits");     // digits sirf Chrome mein
+      currentChallenge = options[Math.floor(Math.random() * options.length)];
+
+      challengeActive = true;
+      faceFrames = 0;
+      totalFrames = 0;
+      eyesClosed = false;
+      blinks = 0;
+      closedFrames = 0;
+      lastBlinkTime = 0;
+      turnFrames = 0;
+      calibSamples = [];
+      calibrating = false;
+      maxJaw = 0;
+      heardDigits = "";
+
+      resultBox.className = "result";
+      resultBox.innerText = "";
+      digitsBox.classList.remove("show");
+      heardBox.classList.remove("show");
+
+      if (currentChallenge === "blink") {
+        calibrating = true;
+        calibEnd = performance.now() + 1500;   // 1.5 sec calibration
+        deadline = calibEnd + 8000;
+      } else if (currentChallenge === "digits") {
+        expectedDigits = Array.from({ length: 4 }, () => Math.floor(Math.random() * 10)).join("");
+        digitsBox.innerText = expectedDigits;
+        digitsBox.classList.add("show");
+        heardBox.innerText = "Listening... 🎤";
+        heardBox.classList.add("show");
+        deadline = performance.now() + 12000;
+        startListening();
+      } else {
+        deadline = performance.now() + 8000;
+      }
+    }
+
+    function finishChallenge(passed, reason) {
+      challengeActive = false;
+      stopListening();
+
+      // Confidence = 40% face visible + 60% challenge result
+      const faceRatio = totalFrames > 0 ? faceFrames / totalFrames : 0;
+      const confidence = Math.round((0.4 * faceRatio + 0.6 * (passed ? 1 : 0)) * 100);
+
+      resultBox.className = "result " + (passed ? "pass" : "fail");
+      resultBox.innerText = passed
+        ? `PASS ✅ ${confidence}% confidence`
+        : `FAIL ❌ ${reason || "Time up"} (${confidence}%)`;
+      instruction.innerText = passed ? "Verified" : "Not verified";
+      startBtn.disabled = false;
+      startBtn.innerText = "Try again";
+
+      saveLog({
+        time: new Date().toLocaleString(),
+        challenge: challengeNames[currentChallenge],
+        result: passed ? "PASS" : "FAIL",
+        confidence
+      });
+    }
+
+    // ---------- Challenge A: Blink ----------
+    function checkBlink(res) {
+      const eyes = (getScore(res, "eyeBlinkLeft") + getScore(res, "eyeBlinkRight")) / 2;
+      const now = performance.now();
+
+      if (calibrating) {
+        calibSamples.push(eyes);
+        if (now >= calibEnd) {
+          baseline = calibSamples.reduce((a, b) => a + b, 0) / calibSamples.length;
+          calibrating = false;
+        }
+        return false;
+      }
+
+      const closeThreshold = Math.max(0.45, baseline + 0.3);
+      const openThreshold = baseline + 0.15;
+
+      if (eyes > closeThreshold) {
+        closedFrames++;
+        if (closedFrames >= 2) eyesClosed = true;
+      } else if (eyes < openThreshold) {
+        if (eyesClosed && now - lastBlinkTime > 300) {
+          blinks++;
+          lastBlinkTime = now;
+        }
+        eyesClosed = false;
+        closedFrames = 0;
+      }
+      return blinks >= 2;
+    }
+
+    // ---------- Challenge B: Head turn ----------
+    function getTurn(res) {
+      const lm = res.faceLandmarks[0];
+      const ratio = (lm[1].x - lm[234].x) / (lm[454].x - lm[234].x); // ~0.5 = seedha
+      if (ratio > 0.65) return "left";    // screen pe left (mirror)
+      if (ratio < 0.35) return "right";
+      return "center";
+    }
+    function checkTurn(res) {
+      if (getTurn(res) === currentChallenge) turnFrames++;
+      else turnFrames = 0;
+      return turnFrames >= 8;
+    }
+
+    // ---------- Challenge C: Read digits ----------
+    const wordToDigit = {
+      zero: "0", oh: "0", o: "0",
+      one: "1", won: "1",
+      two: "2", to: "2", too: "2",
+      three: "3", tree: "3",
+      four: "4", for: "4",
+      five: "5",
+      six: "6",
+      seven: "7",
+      eight: "8", ate: "8",
+      nine: "9"
+    };
+
+    function toDigits(text) {
+      return text.toLowerCase().split(/[\s,.-]+/).map(w => {
+        if (/^\d+$/.test(w)) return w;
+        return wordToDigit[w] || "";
+      }).join("");
+    }
+
+    function startListening() {
+      if (!SpeechRec) return;
+      try {
+        recognition = new SpeechRec();
+        recognition.lang = "en-IN";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        recognition.onresult = (e) => {
+          let text = "";
+          for (let i = 0; i < e.results.length; i++) text += " " + e.results[i][0].transcript;
+          heardDigits = toDigits(text);
+          heardBox.innerText = `Heard: ${text.trim() || "..."}`;
+        };
+        recognition.onerror = (e) => {
+          console.error("Speech error:", e.error);
+          if (e.error === "not-allowed") heardBox.innerText = "Microphone permission denied ❌";
+        };
+        recognition.onend = () => {
+          // Chrome kabhi beech mein band kar deta hai, dobara chalu karo
+          if (challengeActive && currentChallenge === "digits") {
+            try { recognition.start(); } catch (e) {}
+          }
+        };
+        recognition.start();
+      } catch (e) { console.error(e); }
+    }
+
+    function stopListening() {
+      if (!recognition) return;
+      recognition.onend = null;
+      try { recognition.stop(); } catch (e) {}
+      recognition = null;
+    }
+
+    function checkDigits(res) {
+      maxJaw = Math.max(maxJaw, getScore(res, "jawOpen"));   // munh hila ya nahi
+      return heardDigits.includes(expectedDigits) && maxJaw > 0.05;
+    }
+
+    // ---------- Main loop ----------
+    function detectLoop() {
+      if (!running) return;
+
+      if (video.readyState >= 2) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const res = landmarker.detectForVideo(video, performance.now());
+        const faceFound = res.faceLandmarks.length > 0;
+
+        if (challengeActive) {
+          totalFrames++;
+          if (faceFound) faceFrames++;
+        }
+
+        if (faceFound) {
+          status.classList.add("on");
+
+          ctx.fillStyle = "#22ff99";
+          for (const p of res.faceLandmarks[0]) {
+            ctx.fillRect(p.x * canvas.width, p.y * canvas.height, 2, 2);
+          }
+
+          if (challengeActive) {
+            const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+            let passed = false;
+
+            if (currentChallenge === "blink") {
+              instruction.innerText = calibrating
+                ? "Aankhein khuli rakho, camera dekho... 👀"
+                : `Blink twice 👁️ (${blinks}/2) - ${left}s`;
+              passed = checkBlink(res);
+            } else if (currentChallenge === "digits") {
+              instruction.innerText = `Read these digits aloud 🎤 - ${left}s`;
+              passed = checkDigits(res);
+            } else {
+              instruction.innerText = currentChallenge === "left"
+                ? `Turn head LEFT ⬅️ - ${left}s`
+                : `Turn head RIGHT ➡️ - ${left}s`;
+              passed = checkTurn(res);
+            }
+
+            if (passed) finishChallenge(true);
+            else if (performance.now() > deadline) finishChallenge(false, "Time up");
+          }
+        } else {
+          status.classList.remove("on");
+          if (challengeActive) {
+            instruction.innerText = "No face found ❌ Look at camera";
+            if (performance.now() > deadline) finishChallenge(false, "Face not visible");
+          }
+        }
+      }
+      requestAnimationFrame(detectLoop);
+    }
+
+    // ---------- Start button ----------
+    startBtn.addEventListener("click", async () => {
+      try {
+        startBtn.disabled = true;
+        startBtn.innerText = "Loading...";
+
+        if (!video.srcObject) {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          video.srcObject = stream;
+          scanner.classList.add("active");
+        }
+
+        if (!landmarker) await loadModel();
+
+        if (!running) {
+          running = true;
+          detectLoop();
+        }
+
+        startBtn.innerText = "Challenge running...";
+        startChallenge();
+      } catch (err) {
+        instruction.innerText = "Error: " + err.message;
+        startBtn.disabled = false;
+        startBtn.innerText = "Start verification";
+        console.error(err);
+      }
+    });
+
+    renderLogs();
+  </script>
+</body>
+</html>
